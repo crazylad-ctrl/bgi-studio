@@ -655,9 +655,36 @@ export async function runCppProgram(
       case 'sdlbgislow':
       case 'sdlbgiauto':
       case 'refresh':
+      case 'swapbuffers':
         engine.notifyRender();
         options.onFrame?.();
         return 0;
+      case 'COLOR':
+      case 'RGB': {
+        const r = Math.max(0, Math.min(255, Math.round(asNumber(args[0] ?? 0))));
+        const g = Math.max(0, Math.min(255, Math.round(asNumber(args[1] ?? 0))));
+        const b = Math.max(0, Math.min(255, Math.round(asNumber(args[2] ?? 0))));
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < 16; i++) {
+          const p = engine.getColorRGB(i);
+          const dr = r - p.r;
+          const dg = g - p.g;
+          const db = b - p.b;
+          const dist = dr * dr + dg * dg + db * db;
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      }
+      case 'RED_VALUE':
+        return engine.getColorRGB(asNumber(args[0] ?? 0)).r;
+      case 'GREEN_VALUE':
+        return engine.getColorRGB(asNumber(args[0] ?? 0)).g;
+      case 'BLUE_VALUE':
+        return engine.getColorRGB(asNumber(args[0] ?? 0)).b;
 
       // ---- Console I/O ----
       case 'printf': {
