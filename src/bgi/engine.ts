@@ -23,12 +23,14 @@ import type {
   ViewportSettings,
 } from './types';
 
+export const RGB_COLOR_TAG = 0x01000000;
+
 export class BGIEngine {
   public width: number;
   public height: number;
   public initialized = false;
 
-  private pages: Uint8Array[];
+  private pages: Uint32Array[];
   private activePage = 0;
   private visualPage = 0;
 
@@ -79,7 +81,7 @@ export class BGIEngine {
   constructor(width = 640, height = 480) {
     this.width = width;
     this.height = height;
-    this.pages = [new Uint8Array(width * height), new Uint8Array(width * height)];
+    this.pages = [new Uint32Array(width * height), new Uint32Array(width * height)];
     this.palette = DEFAULT_BGI_PALETTE.map((c) => ({ ...c }));
     this.paletteIndices = Array.from({ length: 16 }, (_, i) => i);
     this.viewport = {
@@ -104,7 +106,7 @@ export class BGIEngine {
   public resize(width: number, height: number): void {
     this.width = width;
     this.height = height;
-    this.pages = [new Uint8Array(width * height), new Uint8Array(width * height)];
+    this.pages = [new Uint32Array(width * height), new Uint32Array(width * height)];
     this.viewport = {
       left: 0,
       top: 0,
@@ -271,6 +273,9 @@ export class BGIEngine {
 
   private clampColor(color: number): number {
     const c = Math.trunc(color);
+    if (c >= RGB_COLOR_TAG) {
+      return (RGB_COLOR_TAG | (c & 0xffffff)) >>> 0;
+    }
     return ((c % 16) + 16) % 16;
   }
 
@@ -287,19 +292,20 @@ export class BGIEngine {
     const idx = y * this.width + x;
     const c = this.clampColor(colorIndex);
     const prev = buf[idx];
+    const isRgb = c >= RGB_COLOR_TAG || prev >= RGB_COLOR_TAG;
 
     switch (mode) {
       case BGI_WRITE_MODES.XOR_PUT:
-        buf[idx] = (prev ^ c) & 0x0f;
+        buf[idx] = isRgb ? (RGB_COLOR_TAG | ((prev ^ c) & 0xffffff)) >>> 0 : (prev ^ c) & 0x0f;
         break;
       case BGI_WRITE_MODES.OR_PUT:
-        buf[idx] = (prev | c) & 0x0f;
+        buf[idx] = isRgb ? (RGB_COLOR_TAG | ((prev | c) & 0xffffff)) >>> 0 : (prev | c) & 0x0f;
         break;
       case BGI_WRITE_MODES.AND_PUT:
-        buf[idx] = (prev & c) & 0x0f;
+        buf[idx] = isRgb ? (RGB_COLOR_TAG | ((prev & c) & 0xffffff)) >>> 0 : (prev & c) & 0x0f;
         break;
       case BGI_WRITE_MODES.NOT_PUT:
-        buf[idx] = (~c) & 0x0f;
+        buf[idx] = isRgb ? (RGB_COLOR_TAG | (~c & 0xffffff)) >>> 0 : ~c & 0x0f;
         break;
       case BGI_WRITE_MODES.COPY_PUT:
       default:
@@ -396,7 +402,15 @@ export class BGIEngine {
   }
 
   public getColorRGB(colorIndex: number): RGBColor {
-    const idx = this.clampColor(colorIndex);
+    const c = Math.trunc(colorIndex);
+    if (c >= RGB_COLOR_TAG) {
+      return {
+        r: (c >>> 16) & 0xff,
+        g: (c >>> 8) & 0xff,
+        b: c & 0xff,
+      };
+    }
+    const idx = ((c % 16) + 16) % 16;
     const mapped = this.paletteIndices[idx] ?? idx;
     return this.palette[mapped] ?? DEFAULT_BGI_PALETTE[idx];
   }
@@ -1007,7 +1021,7 @@ export class BGIEngine {
     const b = Math.max(Math.round(top), Math.round(bottom));
     const w = r - l + 1;
     const h = b - t + 1;
-    const pixels = new Uint8Array(w * h);
+    const pixels = new Uint32Array(w * h);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         pixels[y * w + x] = this.getpixel(l + x, t + y);

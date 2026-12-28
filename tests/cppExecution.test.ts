@@ -112,4 +112,54 @@ describe('C++ Lexer, Parser & Execution Engine', () => {
       expect(res.success, `Example "${ex.title}" failed: ${res.stderr}`).toBe(true);
     }
   });
+
+  it('supports sizeof() on arrays and true 24-bit RGB COLOR() for SDL_bgi RLE rendering', async () => {
+    const engine = new BGIEngine(640, 480);
+    const code = `
+      #include <stdio.h>
+      #include <graphics.h>
+      #ifdef _WIN32
+      #include <conio.h>
+      #endif
+      #define IMG_W 4
+      #define IMG_H 2
+      #define SCALE 2
+      #define NCOLORS 2
+      static const unsigned char PALETTE[NCOLORS][3] = {
+          {249, 245, 232},
+          {240, 86, 46}
+      };
+      static const unsigned char RLE_DATA[8] = {
+          0, 2, 1, 2,
+          1, 2, 0, 2
+      };
+      int main() {
+          size_t total = sizeof(RLE_DATA);
+          printf("total=%d\\n", total);
+          initwindow(IMG_W * SCALE, IMG_H * SCALE);
+          sdlbgifast();
+          int x = 0, y = 0;
+          for (size_t i = 0; i < total; i += 2) {
+              int idx = RLE_DATA[i];
+              int run = RLE_DATA[i + 1];
+              int col = COLOR(PALETTE[idx][0], PALETTE[idx][1], PALETTE[idx][2]);
+              setfillstyle(SOLID_FILL, col);
+              bar(x * SCALE, y * SCALE, (x + run) * SCALE - 1, (y + 1) * SCALE - 1);
+              x += run;
+              if (x >= IMG_W) { x = 0; y++; }
+          }
+          refresh();
+          getch();
+          closegraph();
+          return 0;
+      }
+    `;
+    const res = await runCppProgram(code, engine);
+    expect(res.success, res.stderr).toBe(true);
+    expect(res.stdout).toContain('total=8');
+    const c0 = engine.getColorRGB(engine.getVisualPixel(0, 0));
+    expect(c0).toEqual({ r: 249, g: 245, b: 232 });
+    const c1 = engine.getColorRGB(engine.getVisualPixel(4, 0));
+    expect(c1).toEqual({ r: 240, g: 86, b: 46 });
+  });
 });

@@ -50,7 +50,7 @@ export interface PaletteState {
 export interface BGIImageBuffer {
   width: number;
   height: number;
-  pixels: Uint8Array;
+  pixels: Uint32Array;
 }
 
 export interface DrawCommandRecord {

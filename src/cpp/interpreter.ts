@@ -1,5 +1,5 @@
 import { ALL_BGI_CONSTANTS } from '../bgi/constants';
-import type { BGIEngine } from '../bgi/engine';
+import { RGB_COLOR_TAG, type BGIEngine } from '../bgi/engine';
 import type { BGIImageBuffer } from '../bgi/types';
 import type {
   BlockStmtNode,
@@ -96,7 +96,7 @@ function isStruct(v: CppValue): v is CppStruct {
 }
 
 function isImageBuffer(v: CppValue): v is BGIImageBuffer {
-  return typeof v === 'object' && v !== null && 'pixels' in v && v.pixels instanceof Uint8Array;
+  return typeof v === 'object' && v !== null && 'pixels' in v && v.pixels instanceof Uint32Array;
 }
 
 function asNumber(v: CppValue): number {
@@ -153,8 +153,8 @@ export async function runCppProgram(
   file = 'main.cpp',
 ): Promise<ExecutionResult> {
   const startTime = Date.now();
-  const maxSteps = options.maxSteps ?? 400_000;
-  const maxTimeMs = options.maxTimeMs ?? 15_000;
+  const maxSteps = options.maxSteps ?? 3_000_000;
+  const maxTimeMs = options.maxTimeMs ?? 30_000;
   const nonBlockingGetch = options.nonBlockingGetch ?? true;
 
   const parsed = parseCpp(source, file);
@@ -664,20 +664,7 @@ export async function runCppProgram(
         const r = Math.max(0, Math.min(255, Math.round(asNumber(args[0] ?? 0))));
         const g = Math.max(0, Math.min(255, Math.round(asNumber(args[1] ?? 0))));
         const b = Math.max(0, Math.min(255, Math.round(asNumber(args[2] ?? 0))));
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < 16; i++) {
-          const p = engine.getColorRGB(i);
-          const dr = r - p.r;
-          const dg = g - p.g;
-          const db = b - p.b;
-          const dist = dr * dr + dg * dg + db * db;
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestIdx = i;
-          }
-        }
-        return bestIdx;
+        return (RGB_COLOR_TAG | (r << 16) | (g << 8) | b) >>> 0;
       }
       case 'RED_VALUE':
         return engine.getColorRGB(asNumber(args[0] ?? 0)).r;
@@ -818,8 +805,22 @@ export async function runCppProgram(
         }
         return val;
       }
-      case 'Sizeof':
+      case 'Sizeof': {
+        const target = expr.target.trim();
+        const binding = scope.getBinding(target);
+        if (binding && Array.isArray(binding.value)) {
+          const countElements = (arr: CppValue[]): number =>
+            arr.reduce<number>((sum, item) => sum + (Array.isArray(item) ? countElements(item) : 1), 0);
+          const elemCount = countElements(binding.value);
+          const isByte = /\b(char|bool)\b/.test(binding.typeName);
+          const isDouble = /\bdouble\b/.test(binding.typeName);
+          const elemSize = isByte ? 1 : isDouble ? 8 : 4;
+          return elemCount * elemSize;
+        }
+        if (/\b(char|bool)\b/.test(target)) return 1;
+        if (/\bdouble\b/.test(target)) return 8;
         return 4;
+      }
       case 'Unary': {
         if (expr.op === '&') {
           const lv = await getLValue(expr.argument, scope);
