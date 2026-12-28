@@ -1058,6 +1058,128 @@ export class BGIEngine {
     this.record('setvisualpage', `${this.visualPage}`);
   }
 
+  public getactivepage(): number {
+    return this.activePage;
+  }
+
+  public getvisualpage(): number {
+    return this.visualPage;
+  }
+
+  public moverel(dx: number, dy: number): void {
+    this.moveto(this.cpX + Math.round(dx), this.cpY + Math.round(dy));
+  }
+
+  public linerel(dx: number, dy: number): void {
+    this.lineto(this.cpX + Math.round(dx), this.cpY + Math.round(dy));
+  }
+
+  public detectgraph(): { gd: number; gm: number } {
+    return { gd: 9, gm: BGI_MODES.VGAHI };
+  }
+
+  public graphdefaults(): void {
+    this.palette = DEFAULT_BGI_PALETTE.map((c) => ({ ...c }));
+    this.paletteIndices = Array.from({ length: 16 }, (_, i) => i);
+    this.currentColor = BGI_COLORS.WHITE;
+    this.bkColor = BGI_COLORS.BLACK;
+    this.cpX = 0;
+    this.cpY = 0;
+    this.viewport = {
+      left: 0,
+      top: 0,
+      right: this.width - 1,
+      bottom: this.height - 1,
+      clip: true,
+    };
+    this.lineSettings = {
+      linestyle: BGI_LINE_STYLES.SOLID_LINE,
+      upattern: 0xffff,
+      thickness: BGI_LINE_STYLES.NORM_WIDTH,
+    };
+    this.fillSettings = {
+      pattern: BGI_FILL_PATTERNS.SOLID_FILL,
+      color: BGI_COLORS.WHITE,
+    };
+    this.textSettings = {
+      font: BGI_TEXT.DEFAULT_FONT,
+      direction: BGI_TEXT.HORIZ_DIR,
+      charsize: 1,
+      horiz: BGI_TEXT.LEFT_TEXT,
+      vert: BGI_TEXT.TOP_TEXT,
+    };
+    this.writeMode = BGI_WRITE_MODES.COPY_PUT;
+    this.dirty = true;
+    this.record('graphdefaults', '');
+  }
+
+  public getdrivername(): string {
+    return 'EGAVGA';
+  }
+
+  public getmodename(modeNumber: number): string {
+    if (modeNumber === BGI_MODES.VGAMED) return 'VGAMED';
+    if (modeNumber === BGI_MODES.SVGA600) return 'SVGA600';
+    if (modeNumber === BGI_MODES.SVGA768) return 'SVGA768';
+    return 'VGAHI';
+  }
+
+  public getmoderange(_graphdriver: number): { lo: number; hi: number } {
+    return { lo: 0, hi: 2 };
+  }
+
+  public getmaxmode(): number {
+    return 2;
+  }
+
+  public getaspectratio(): { xasp: number; yasp: number } {
+    return { xasp: 10000, yasp: 10000 };
+  }
+
+  public setaspectratio(xasp: number, yasp: number): void {
+    this.record('setaspectratio', `${Math.round(xasp)}, ${Math.round(yasp)}`);
+  }
+
+  public getpalettesize(): number {
+    return 16;
+  }
+
+  public setallpalette(colors: number[]): void {
+    for (let i = 0; i < Math.min(16, colors.length); i++) {
+      if (colors[i] >= 0) {
+        this.paletteIndices[i] = this.clampColor(colors[i]);
+      }
+    }
+    this.dirty = true;
+    this.record('setallpalette', `n=${colors.length}`);
+  }
+
+  public textwidth(text: string): number {
+    return text.length * 6 * this.textSettings.charsize;
+  }
+
+  public textheight(_text: string): number {
+    return 8 * this.textSettings.charsize;
+  }
+
+  public setusercharsize(multx: number, divx: number, multy: number, divy: number): void {
+    const scale = Math.max(1, Math.min(10, Math.round(multy / Math.max(1, divy))));
+    this.textSettings.charsize = scale;
+    this.record('setusercharsize', `${multx}, ${divx}, ${multy}, ${divy}`);
+  }
+
+  public getcolorname(color: number): string {
+    const names = [
+      'BLACK', 'BLUE', 'GREEN', 'CYAN', 'RED', 'MAGENTA', 'BROWN', 'LIGHTGRAY',
+      'DARKGRAY', 'LIGHTBLUE', 'LIGHTGREEN', 'LIGHTCYAN', 'LIGHTRED', 'LIGHTMAGENTA', 'YELLOW', 'WHITE',
+    ];
+    const c = Math.trunc(color);
+    if (c >= RGB_COLOR_TAG) {
+      return `#${(c & 0xffffff).toString(16).padStart(6, '0')}`;
+    }
+    return names[((c % 16) + 16) % 16] ?? 'WHITE';
+  }
+
   // ---- Canvas Blit ----
 
   public toRGBAArray(): Uint8ClampedArray {

@@ -69,7 +69,7 @@ export function App() {
     return saved >= 11 && saved <= 20 ? saved : 13;
   });
   const [resolution, setResolution] = useState<CanvasResolution>('640x480');
-  const [maxSteps, setMaxSteps] = useState<number>(400_000);
+  const [maxSteps, setMaxSteps] = useState<number>(5_000_000);
 
   // Panel visibility & resizable widths/heights
   const [showSidebar, setShowSidebar] = useState(true);
@@ -213,7 +213,7 @@ export function App() {
         engineRef.current,
         {
           maxSteps,
-          maxTimeMs: 15_000,
+          maxTimeMs: 60_000,
           signal: controller.signal,
           stdin: stdinText,
           nonBlockingGetch: true,

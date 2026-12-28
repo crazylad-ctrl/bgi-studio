@@ -67,13 +67,13 @@ describe('C++ Lexer, Parser & Execution Engine', () => {
       int main() {
           int gd = DETECT, gm;
           initgraph(&gd, &gm, "");
-          registerbgidriver(0);
+          unknown_custom_fn(0);
           return 0;
       }
     `;
     const res = await runCppProgram(code, engine);
     expect(res.success).toBe(false);
-    expect(res.stderr).toContain("Unsupported or undeclared function 'registerbgidriver()'");
+    expect(res.stderr).toContain("Unsupported or undeclared function 'unknown_custom_fn()'");
   });
 
   it('protects against infinite loops via step budget', async () => {
@@ -161,5 +161,36 @@ describe('C++ Lexer, Parser & Execution Engine', () => {
     expect(c0).toEqual({ r: 249, g: 245, b: 232 });
     const c1 = engine.getColorRGB(engine.getVisualPixel(4, 0));
     expect(c1).toEqual({ r: 240, g: 86, b: 46 });
+  });
+
+  it('supports extended standard BGI and SDL_bgi helper functions', async () => {
+    const engine = new BGIEngine(640, 480);
+    const code = `
+      #include <graphics.h>
+      #include <stdio.h>
+      int main() {
+          int gd = 0, gm = 0;
+          detectgraph(&gd, &gm);
+          initgraph(&gd, &gm, "");
+          moveto(10, 10);
+          moverel(5, 5);
+          linerel(10, 0);
+          int tw = textwidth("Hi");
+          int th = textheight("Hi");
+          int rgb = COLOR(10, 20, 30);
+          printf("pos=%d,%d tw=%d th=%d isrgb=%d isbgi=%d drv=%s\\n",
+            getx(), gety(), tw, th, IS_RGB_COLOR(rgb), IS_BGI_COLOR(RED), getdrivername());
+          printf("max=%dx%d page=%d,%d name=%s\\n",
+            getmaxwidth(), getmaxheight(), getactivepage(), getvisualpage(), colorname(RED));
+          graphdefaults();
+          registerbgidriver(0);
+          closegraph();
+          return 0;
+      }
+    `;
+    const res = await runCppProgram(code, engine);
+    expect(res.success, res.stderr).toBe(true);
+    expect(res.stdout).toContain('pos=25,15 tw=12 th=8 isrgb=1 isbgi=1 drv=EGAVGA');
+    expect(res.stdout).toContain('max=640x480 page=0,0 name=RED');
   });
 });

@@ -153,8 +153,8 @@ export async function runCppProgram(
   file = 'main.cpp',
 ): Promise<ExecutionResult> {
   const startTime = Date.now();
-  const maxSteps = options.maxSteps ?? 3_000_000;
-  const maxTimeMs = options.maxTimeMs ?? 30_000;
+  const maxSteps = options.maxSteps ?? 5_000_000;
+  const maxTimeMs = options.maxTimeMs ?? 60_000;
   const nonBlockingGetch = options.nonBlockingGetch ?? true;
 
   const parsed = parseCpp(source, file);
@@ -227,7 +227,7 @@ export async function runCppProgram(
         loc,
       );
     }
-    if (steps % 4000 === 0) {
+    if (steps % 20000 === 0) {
       if (Date.now() - startTime > maxTimeMs) {
         throw new RuntimeError(
           `Execution time limit (${(maxTimeMs / 1000).toFixed(1)}s) exceeded.`,
@@ -672,6 +672,137 @@ export async function runCppProgram(
         return engine.getColorRGB(asNumber(args[0] ?? 0)).g;
       case 'BLUE_VALUE':
         return engine.getColorRGB(asNumber(args[0] ?? 0)).b;
+      case 'ALPHA_VALUE':
+        return 255;
+      case 'COLOR32': {
+        const argb = Math.trunc(asNumber(args[0] ?? 0));
+        return (RGB_COLOR_TAG | (argb & 0xffffff)) >>> 0;
+      }
+      case 'colorRGB': {
+        const r = Math.max(0, Math.min(255, Math.round(asNumber(args[0] ?? 0))));
+        const g = Math.max(0, Math.min(255, Math.round(asNumber(args[1] ?? 0))));
+        const b = Math.max(0, Math.min(255, Math.round(asNumber(args[2] ?? 0))));
+        return (0xff000000 | (r << 16) | (g << 8) | b) >>> 0;
+      }
+      case 'IS_BGI_COLOR':
+        return Math.trunc(asNumber(args[0] ?? 0)) < RGB_COLOR_TAG ? 1 : 0;
+      case 'IS_RGB_COLOR':
+        return Math.trunc(asNumber(args[0] ?? 0)) >= RGB_COLOR_TAG ? 1 : 0;
+      case 'setrgbcolor':
+        engine.setcolor(asNumber(args[0] ?? 15));
+        return 0;
+      case 'setbkrgbcolor':
+        engine.setbkcolor(asNumber(args[0] ?? 0));
+        return 0;
+      case 'colorname':
+        return engine.getcolorname(asNumber(args[0] ?? 0));
+      case 'setalpha':
+      case 'setblendmode':
+      case 'setwinoptions':
+      case 'setcurrentwindow':
+      case 'closewindow':
+        return 0;
+      case 'getcurrentwindow':
+        return 0;
+      case 'getmaxwidth':
+        return engine.width;
+      case 'getmaxheight':
+        return engine.height;
+      case 'getscreensize':
+        if (isRef(args[0])) args[0].set(engine.width);
+        if (isRef(args[1])) args[1].set(engine.height);
+        return 0;
+
+      // ---- Additional Standard BGI Functions ----
+      case 'moverel':
+        engine.moverel(asNumber(args[0] ?? 0), asNumber(args[1] ?? 0));
+        return 0;
+      case 'linerel':
+        engine.linerel(asNumber(args[0] ?? 0), asNumber(args[1] ?? 0));
+        return 0;
+      case 'detectgraph': {
+        const d = engine.detectgraph();
+        if (isRef(args[0])) args[0].set(d.gd);
+        if (isRef(args[1])) args[1].set(d.gm);
+        return 0;
+      }
+      case 'graphdefaults':
+        engine.graphdefaults();
+        return 0;
+      case 'getdrivername':
+        return engine.getdrivername();
+      case 'getmodename':
+        return engine.getmodename(asNumber(args[0] ?? 2));
+      case 'getmoderange': {
+        const mr = engine.getmoderange(asNumber(args[0] ?? 9));
+        if (isRef(args[1])) args[1].set(mr.lo);
+        if (isRef(args[2])) args[2].set(mr.hi);
+        return 0;
+      }
+      case 'getmaxmode':
+        return engine.getmaxmode();
+      case 'getaspectratio': {
+        const ar = engine.getaspectratio();
+        if (isRef(args[0])) args[0].set(ar.xasp);
+        if (isRef(args[1])) args[1].set(ar.yasp);
+        return 0;
+      }
+      case 'setaspectratio':
+        engine.setaspectratio(asNumber(args[0] ?? 10000), asNumber(args[1] ?? 10000));
+        return 0;
+      case 'getactivepage':
+        return engine.getactivepage();
+      case 'getvisualpage':
+        return engine.getvisualpage();
+      case 'getviewsettings': {
+        const vp = engine.getviewport();
+        if (isRef(args[0])) {
+          args[0].set({
+            __struct: true,
+            typeName: 'viewporttype',
+            fields: { left: vp.left, top: vp.top, right: vp.right, bottom: vp.bottom, clip: vp.clip ? 1 : 0 },
+          });
+        }
+        return 0;
+      }
+      case 'getpalettesize':
+        return engine.getpalettesize();
+      case 'getdefaultpalette':
+        return {
+          __struct: true,
+          typeName: 'palettetype',
+          fields: { size: 16, colors: Array.from({ length: 16 }, (_, i) => i) },
+        };
+      case 'setallpalette': {
+        const p = isRef(args[0]) ? args[0].get() : args[0];
+        if (isStruct(p) && Array.isArray(p.fields.colors)) {
+          engine.setallpalette(p.fields.colors.map(asNumber));
+        }
+        return 0;
+      }
+      case 'textwidth':
+        return engine.textwidth(asString(args[0] ?? ''));
+      case 'textheight':
+        return engine.textheight(asString(args[0] ?? ''));
+      case 'setusercharsize':
+        engine.setusercharsize(
+          asNumber(args[0] ?? 1),
+          asNumber(args[1] ?? 1),
+          asNumber(args[2] ?? 1),
+          asNumber(args[3] ?? 1),
+        );
+        return 0;
+      case 'setfillpattern':
+        engine.setfillstyle(12, asNumber(args[1] ?? 15));
+        return 0;
+      case 'getfillpattern':
+      case 'registerbgidriver':
+      case 'registerbgifont':
+      case 'installuserdriver':
+      case 'installuserfont':
+        return 0;
+      case 'setgraphbufsize':
+        return asNumber(args[0] ?? 4096);
 
       // ---- Console I/O ----
       case 'printf': {

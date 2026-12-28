@@ -131,9 +131,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={(e) => onMaxStepsChange(Number(e.target.value))}
               className="border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[12px] text-[var(--text-primary)]"
             >
-              <option value={100000}>100,000 steps</option>
-              <option value={400000}>400,000 steps (Default)</option>
+              <option value={400000}>400,000 steps</option>
               <option value={1000000}>1,000,000 steps</option>
+              <option value={5000000}>5,000,000 steps (Default)</option>
+              <option value={10000000}>10,000,000 steps</option>
             </select>
           </div>
         </section>
