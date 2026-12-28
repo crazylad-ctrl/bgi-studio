@@ -649,6 +649,16 @@ export async function runCppProgram(
       case 'clrscr':
         return 0;
 
+      // ---- SDL_bgi Compatibility ----
+      case 'sdlbgifast':
+        return 0;
+      case 'sdlbgislow':
+      case 'sdlbgiauto':
+      case 'refresh':
+        engine.notifyRender();
+        options.onFrame?.();
+        return 0;
+
       // ---- Console I/O ----
       case 'printf': {
         const text = formatPrintf(asString(args[0] ?? ''), args.slice(1));
